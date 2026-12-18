@@ -683,6 +683,55 @@ describe('applyToDefaults()', () => {
         });
     });
 
+    it.each([
+        ['__proto__.polluted'],
+        [['__proto__', 'polluted']],
+        [[['__proto__'], 'polluted']],
+        ['a.__proto__.polluted'],
+    ])('does not pollute the prototype through shallow key %j', (path) => {
+        const source = JSON.parse(
+            '{ "__proto__": { "polluted": { "x": 1 } }, "a": { "__proto__": { "polluted": { "x": 1 } } } }',
+        );
+
+        try {
+            Hoek.applyToDefaults({}, source, { shallow: [path as string] });
+            expect(({} as any).polluted).toBeUndefined();
+        } finally {
+            delete (Object.prototype as any).polluted;
+        }
+    });
+
+    it('does not pollute a built-in prototype reached through defaults', () => {
+        const source = JSON.parse('{ "arr": { "__proto__": { "polluted": { "x": 1 } } } }');
+
+        try {
+            Hoek.applyToDefaults({ arr: [] }, source, { shallow: ['arr.__proto__.polluted'] });
+            expect(([] as any).polluted).toBeUndefined();
+        } finally {
+            delete (Array.prototype as any).polluted;
+        }
+    });
+
+    it('does not pollute the prototype through a shallow key reaching a defaults prototype', () => {
+        const base = {};
+        const source = JSON.parse('{ "a": {}, "base": { "polluted": "yes" } }');
+
+        try {
+            Hoek.applyToDefaults({ base, a: Object.create(base) }, source, { shallow: ['a.__proto__'] });
+            expect(({} as any).polluted).toBeUndefined();
+        } finally {
+            delete (Object.prototype as any).polluted;
+        }
+    });
+
+    it('does not swap a nested prototype through a shallow key', () => {
+        const source = JSON.parse('{ "a": { "__proto__": { "isAdmin": true } } }');
+
+        const merged = Hoek.applyToDefaults<any>({}, source, { shallow: ['a.__proto__'] })!;
+        expect(Object.getPrototypeOf(merged.a)).toBe(Object.prototype);
+        expect(merged.a.isAdmin).toBeUndefined();
+    });
+
     it('shallow copies the listed keys in the defaults', () => {
         const defaults = {
             a: {

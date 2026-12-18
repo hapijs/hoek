@@ -60,6 +60,11 @@ const applyToDefaultsWithShallow = function <T extends object, U extends object>
     for (const k of keys) {
         const key = Array.isArray(k) ? k : (k as string).split('.'); // Pre-split optimization
 
+        // String() also catches nested array segments like ['__proto__']
+        if (key.some((segment) => String(segment) === '__proto__')) {
+            continue;
+        }
+
         const ref = reach(defaults!, key as string[]);
         if (ref && typeof ref === 'object') {
             seen.set(ref, (sourcePathsToShallowCopy && reach(source as U, key as string[])) || ref);
