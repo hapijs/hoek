@@ -715,6 +715,62 @@ describe('applyToDefaults()', () => {
         });
     });
 
+    for (const path of [
+        '__proto__.polluted',
+        ['__proto__', 'polluted'],
+        [['__proto__'], 'polluted'],
+        'a.__proto__.polluted'
+    ]) {
+        it(`does not pollute the prototype through shallow key ${JSON.stringify(path)}`, () => {
+
+            const source = JSON.parse('{ "__proto__": { "polluted": { "x": 1 } }, "a": { "__proto__": { "polluted": { "x": 1 } } } }');
+
+            try {
+                Hoek.applyToDefaults({}, source, { shallow: [path] });
+                expect({}.polluted).to.not.exist();
+            }
+            finally {
+                delete Object.prototype.polluted;
+            }
+        });
+    }
+
+    it('does not pollute a built-in prototype reached through defaults', () => {
+
+        const source = JSON.parse('{ "arr": { "__proto__": { "polluted": { "x": 1 } } } }');
+
+        try {
+            Hoek.applyToDefaults({ arr: [] }, source, { shallow: ['arr.__proto__.polluted'] });
+            expect([].polluted).to.not.exist();
+        }
+        finally {
+            delete Array.prototype.polluted;
+        }
+    });
+
+    it('does not pollute the prototype through a shallow key reaching a defaults prototype', () => {
+
+        const base = {};
+        const source = JSON.parse('{ "a": {}, "base": { "polluted": "yes" } }');
+
+        try {
+            Hoek.applyToDefaults({ base, a: Object.create(base) }, source, { shallow: ['a.__proto__'] });
+            expect({}.polluted).to.not.exist();
+        }
+        finally {
+            delete Object.prototype.polluted;
+        }
+    });
+
+    it('does not swap a nested prototype through a shallow key', () => {
+
+        const source = JSON.parse('{ "a": { "__proto__": { "isAdmin": true } } }');
+
+        const merged = Hoek.applyToDefaults({}, source, { shallow: ['a.__proto__'] });
+        expect(Object.getPrototypeOf(merged.a)).to.shallow.equal(Object.prototype);
+        expect(merged.a.isAdmin).to.not.exist();
+    });
+
     it('shallow copies the listed keys in the defaults', () => {
 
         const defaults = {
